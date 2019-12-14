@@ -1,0 +1,51 @@
+name: Upload to GitHub
+runs:
+  using: composite
+  steps:
+
+    - name: Download all artifacts
+      uses: actions/download-artifact@v8
+      with:
+        path: artifacts/
+        skip-decompress: true
+        merge-multiple: true # place all files into artifacts/ directly
+
+    - name: Set GITHUB_RELEASE_TAG & ARTIFACT_ID
+      shell: bash
+      run: |
+        set -eux
+        if [[ '${{ github.ref }}' = refs/tags/ldc-v* ]]; then
+          tag='${{ github.ref }}'
+          tag="${tag:10}"
+          artifactID="${tag:5}"
+        else
+          tag=CI
+          artifactID='${{ github.sha }}'
+          artifactID="${artifactID:0:8}"
+        fi
+        echo "GITHUB_RELEASE_TAG=$tag" >> $GITHUB_ENV
+        echo "ARTIFACT_ID=$artifactID" >> $GITHUB_ENV
+
+    - name: Compute hashes
+      shell: bash
+      run: |
+        set -eux
+
+        cd artifacts
+        ls -lh
+        sha256sum * > "llvm-$ARTIFACT_ID.sha256sums.txt"
+
+    - name: Upload to GitHub release
+      uses: ncipollo/release-action@v1
+      with:
+        tag: ${{ env.GITHUB_RELEASE_TAG }}
+        artifacts: artifacts/*
+        allowUpdates: true
+        artifactErrorsFailBuild: true
+        prerelease: false
+        omitPrereleaseDuringUpdate: true
+        omitName: true
+        omitBody: true
+        omitDraftDuringUpdate: true
+        # remove existing artifacts for 'CI' release
+        #removeArtifacts: ${{ env.GITHUB_RELEASE_TAG == 'CI' }}
